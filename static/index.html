@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Punchwalk — dictated walkthrough → verified punch list</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 860px; padding: 20px 16px 48px; line-height: 1.45; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  .sub { opacity: .75; margin-top: 0; }
+  textarea { width: 100%; min-height: 170px; font-size: 16px; padding: 10px; border-radius: 8px; }
+  button { font-size: 16px; padding: 10px 18px; border-radius: 8px; cursor: pointer; margin: 10px 8px 0 0; }
+  .trade { margin-top: 22px; }
+  .trade h3 { text-transform: capitalize; border-bottom: 2px solid currentColor; padding-bottom: 2px; }
+  .item { padding: 8px 0; }
+  .sev-high { font-weight: 700; }
+  blockquote { margin: 4px 0 4px 12px; padding-left: 10px; border-left: 3px solid #888; opacity: .85; font-style: italic; }
+  .dropped { margin-top: 26px; border: 1px dashed #b00; border-radius: 8px; padding: 10px 14px; }
+  .meta { margin-top: 18px; font-size: .9rem; opacity: .8; }
+  #err { color: #c00; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>🔨 Pocket Punchwalk</h1>
+<p class="sub">Walk a unit, talk out loud, get a punch list routed by trade.
+Every item must quote your own words verbatim — if the model can't prove it, code throws it out and shows you that it did.</p>
+
+<textarea id="transcript" placeholder="Example: Kitchen first. The outlet cover by the sink is cracked and one outlet is dead. Under the sink there's a slow drip from the trap…"></textarea>
+<br>
+<button id="mic" type="button">🎙️ Dictate</button>
+<button id="sample" type="button">Load sample walkthrough</button>
+<button id="go" type="button"><strong>Build my punch list</strong></button>
+<p id="err"></p>
+<div id="out"></div>
+
+<script>
+const SAMPLE = `Okay, walking unit 4B. Kitchen first. The outlet cover by the sink is cracked and one of the outlets is dead. Under the sink there is a slow drip coming from the trap. The kitchen faucet handle is loose too. Moving to the bathroom. The toilet runs every few minutes like the flapper is worn out. There's a cracked floor tile by the tub and the grout around the tub needs to be redone. Bedroom one, the ceiling has a water stain about a foot wide and the paint is bubbling. The closet door is off its track. Living room, one window blind is broken and won't go up, and there's a hole in the drywall behind the front door where the knob hit it. The smoke detector in the hallway is beeping with a low battery. Front door lock sticks, you have to jiggle the key. And the whole place needs a deep clean before anyone moves in, carpets especially.`;
+
+const $ = id => document.getElementById(id);
+$('sample').onclick = () => { $('transcript').value = SAMPLE; };
+$('mic').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $('err').textContent = 'Speech recognition is not available in this browser — paste a transcript instead.'; return; }
+  const rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false;
+  rec.onresult = e => { $('transcript').value += ( $('transcript').value ? ' ' : '' ) + e.results[0][0].transcript; };
+  rec.onerror = () => { $('err').textContent = 'Mic capture failed — paste a transcript instead.'; };
+  rec.start();
+};
+$('go').onclick = async () => {
+  $('err').textContent = ''; $('out').innerHTML = '<p>Working…</p>';
+  try {
+    const r = await fetch('/api/punchlist', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ transcript: $('transcript').value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Request failed');
+    let h = '';
+    for (const [trade, items] of Object.entries(d.by_trade)) {
+      h += `<div class="trade"><h3>${trade} (${items.length})</h3>`;
+      for (const it of items) {
+        h += `<div class="item"><span class="sev-${it.severity}">[${it.severity}]</span> <strong>${it.room}:</strong> ${it.task}<blockquote>“${it.quote}”</blockquote></div>`;
+      }
+      h += '</div>';
+    }
+    if (!Object.keys(d.by_trade).length) h = '<p>No items survived verification.</p>';
+    if (d.dropped.length) {
+      h += `<div class="dropped"><strong>⚠️ Dropped by the verifier (${d.dropped.length})</strong> — the model proposed these but their quotes did not match the transcript word-for-word, so they were NOT put on your list:`;
+      for (const dr of d.dropped) h += `<div class="item">“${(dr.item && dr.item.quote) || '(no quote)'}” — ${dr.reason}</div>`;
+      h += '</div>';
+    }
+    h += `<p class="meta">Model: ${d.model} · proposed ${d.proposed} · verified ${d.verified.length} · dropped ${d.dropped.length} · tokens in/out ${d.usage.prompt_tokens}/${d.usage.completion_tokens} · estimated cost $${d.estimated_cost_usd}</p>`;
+    $('out').innerHTML = h;
+  } catch (e) { $('out').innerHTML = ''; $('err').textContent = e.message; }
+};
+</script>
+</body>
+</html>
