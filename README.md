@@ -2,7 +2,7 @@
 
 **Dictate a walkthrough. Get a punch list you can trust — because code checked every word.**
 
-Built solo by Emmanuel Montelongo for the Muse Ember Hackathon (Cerebral Valley × Meta, Nov 23 – Dec 2, 2026). Runs on **Muse Ember only** (`muse-ember-1.0` via the Meta Model API).
+Built for the Muse Ember Hackathon (Cerebral Valley × Meta, Nov 23 – Dec 2, 2026). Runs on **Muse Ember only** (`muse-ember-1.0` via the Meta Model API).
 
 ## What it does
 
